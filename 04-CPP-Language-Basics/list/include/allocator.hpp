@@ -51,11 +51,14 @@ class allocator {
     }
 
     void deallocate(T* p, [[maybe_unused]] size_type n) noexcept {
-        // 使用与分配时匹配的释放函数
+        // 归还原来的分配地址，不通过这个指针访问对象。
+        void* storage = const_cast<std::remove_cv_t<T>*>(p);
+
+        // 释放方式和 allocate 保持一致。
         if constexpr (alignof(T) > __STDCPP_DEFAULT_NEW_ALIGNMENT__) {
-            ::operator delete(p, std::align_val_t{alignof(T)});
+            ::operator delete(storage, std::align_val_t{alignof(T)});
         } else {
-            ::operator delete(p);
+            ::operator delete(storage);
         }
     }
 
@@ -72,7 +75,7 @@ class allocator {
         std::destroy_at(p);
     }
 
-    allocator<T> select_on_container_copy_construction() const noexcept{
+    allocator<T> select_on_container_copy_construction() const noexcept {
         return *this;
     }
 
