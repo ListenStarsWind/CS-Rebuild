@@ -8,6 +8,8 @@
 
 namespace wind {
 
+namespace detail {
+
 // 配置器指针萃取
 template <class Alloc>
 struct allocator_pointer_traits {
@@ -79,15 +81,14 @@ struct allocator_rebind_selector<Alloc, U, std::void_t<typename Alloc::template 
 // 偏移量类型萃取
 template <class Alloc, class Pointer, class = void>
 struct allocator_difference_type_traits {
-    // 为了适应可能存在的自定义指针
-    // 先去指针适配器里面把偏移量类型取出来
+    // 为了适应可能存在的自定义指针，先从指针适配器中萃取偏移量类型
     using type = typename std::pointer_traits<Pointer>::difference_type;
 };
 
 template <class Alloc, class Pointer>
 struct allocator_difference_type_traits<Alloc, Pointer,
                                         std::void_t<typename Alloc::difference_type>> {
-    // 最后优先选择空间配置器本身就提供的
+    // 优先选择空间配置器本身提供的偏移量类型
     using type = typename Alloc::difference_type;
 };
 
@@ -142,14 +143,16 @@ struct allocator_swap_propagation_traits<Alloc,
 // 恒等性类型萃取
 template <class Alloc, class = void>
 struct allocator_always_equal_traits {
-    // 一个没有非静态成员量的空间配置器显然是恒等的
-    using type = std::is_empty<Alloc>::type;
+    // 一个没有非静态成员变量的空间配置器显然是恒等的
+    using type = typename std::is_empty<Alloc>::type;
 };
 
 template <class Alloc>
 struct allocator_always_equal_traits<Alloc, std::void_t<typename Alloc::is_always_equal>> {
     using type = typename Alloc::is_always_equal;
 };
+
+}  // namespace detail
 
 template <class Alloc>
 struct allocator_traits {
@@ -159,30 +162,33 @@ struct allocator_traits {
     using value_type = typename allocator_type::value_type;
 
     // 指针类型
-    using pointer = typename allocator_pointer_traits_selector<allocator_type>::type;
+    using pointer = typename detail::allocator_pointer_traits_selector<allocator_type>::type;
     using const_pointer =
-        typename allocator_const_pointer_selector<allocator_type, value_type, pointer>::type;
-    using void_pointer = typename allocator_void_pointer_selector<allocator_type, pointer>::type;
+        typename detail::allocator_const_pointer_selector<allocator_type, value_type, pointer>::type;
+    using void_pointer =
+        typename detail::allocator_void_pointer_selector<allocator_type, pointer>::type;
     using const_void_pointer =
-        typename allocator_const_void_pointer_selector<allocator_type, pointer>::type;
+        typename detail::allocator_const_void_pointer_selector<allocator_type, pointer>::type;
 
     // 数量与差值类型
     using difference_type =
-        typename allocator_difference_type_traits<allocator_type, pointer>::type;
-    using size_type = typename allocator_size_type_traits<allocator_type, difference_type>::type;
+        typename detail::allocator_difference_type_traits<allocator_type, pointer>::type;
+    using size_type =
+        typename detail::allocator_size_type_traits<allocator_type, difference_type>::type;
 
-    // 描述传播类型特性的类型接口
+    // 描述传播特性的类型接口
     using propagate_on_container_copy_assignment =
-        typename allocator_copy_propagation_traits<Alloc>::type;
+        typename detail::allocator_copy_propagation_traits<allocator_type>::type;
     using propagate_on_container_move_assignment =
-        typename allocator_move_propagation_traits<Alloc>::type;
-    using propagate_on_container_swap = typename allocator_swap_propagation_traits<Alloc>::type;
-    using is_always_equal = typename allocator_always_equal_traits<Alloc>::type;
+        typename detail::allocator_move_propagation_traits<allocator_type>::type;
+    using propagate_on_container_swap =
+        typename detail::allocator_swap_propagation_traits<allocator_type>::type;
+    using is_always_equal = typename detail::allocator_always_equal_traits<allocator_type>::type;
 
    public:
     // 配置器类型重绑定
     template <class U>
-    using rebind_alloc = typename allocator_rebind_selector<allocator_type, U>::type;
+    using rebind_alloc = typename detail::allocator_rebind_selector<allocator_type, U>::type;
 
     template <class U>
     using rebind_traits = allocator_traits<rebind_alloc<U>>;
@@ -200,21 +206,27 @@ struct allocator_traits {
 
    public:
     // 对象生命周期管理
-    template <class T, class... Args>
-    static void construct(Alloc& alloc, T* p, Args&&... args) {
+    template <class Ptr, class... Args>
+    static void construct(allocator_type& alloc, Ptr p, Args&&... args) {
         if constexpr (requires { alloc.construct(p, std::forward<Args>(args)...); }) {
             alloc.construct(p, std::forward<Args>(args)...);
+        } else if constexpr (requires {
+                                 alloc.construct(std::to_address(p), std::forward<Args>(args)...);
+                             }) {
+            alloc.construct(std::to_address(p), std::forward<Args>(args)...);
         } else {
-            std::construct_at(p, std::forward<Args>(args)...);
+            std::construct_at(std::to_address(p), std::forward<Args>(args)...);
         }
     }
 
-    template <class T>
-    static void destroy(Alloc& alloc, T* p) {
+    template <class Ptr>
+    static void destroy(allocator_type& alloc, Ptr p) {
         if constexpr (requires { alloc.destroy(p); }) {
             alloc.destroy(p);
+        } else if constexpr (requires { alloc.destroy(std::to_address(p)); }) {
+            alloc.destroy(std::to_address(p));
         } else {
-            std::destroy_at(p);
+            std::destroy_at(std::to_address(p));
         }
     }
 
@@ -228,7 +240,7 @@ struct allocator_traits {
         }
     }
 
-    static Alloc select_on_container_copy_construction(const allocator_type& alloc) {
+    static allocator_type select_on_container_copy_construction(const allocator_type& alloc) {
         if constexpr (requires { alloc.select_on_container_copy_construction(); }) {
             return alloc.select_on_container_copy_construction();
         } else {
