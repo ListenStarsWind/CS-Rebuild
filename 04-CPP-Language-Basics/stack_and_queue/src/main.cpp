@@ -1,47 +1,20 @@
-
-#include <boost/version.hpp>
-#include <boost/predef.h>
-#include <boost/config.hpp>
-
 #include <iostream>
-#include <cstddef>
+#include <string>
+#include <vector>
 
-int main()
-{
-    std::cout << "========== Environment Check ==========\n";
+#include "infix_to_postfix.hpp"
 
-    std::cout << "C++ Standard : " << __cplusplus << '\n';
+int main() {
+    const std::vector<std::string> tokens = {"2", "*", "(", "3", "+", "(", "4", "-", "1", ")", ")"};
 
-#ifdef __clang__
-    std::cout << "Compiler     : Clang "
-              << __clang_major__ << '.'
-              << __clang_minor__ << '.'
-              << __clang_patchlevel__ << '\n';
-#endif
+    const auto postfix = infix_to_postfix(tokens);
 
-#if BOOST_OS_LINUX
-    std::cout << "OS           : Linux\n";
-#elif BOOST_OS_WINDOWS
-    std::cout << "OS           : Windows\n";
-#else
-    std::cout << "OS           : Other\n";
-#endif
+    std::cout << "实际输出：";
+    for (const auto& token : postfix) {
+        std::cout << ' ' << token;
+    }
 
-#if BOOST_ENDIAN_LITTLE_BYTE
-    std::cout << "Endianness   : Little Endian\n";
-#elif BOOST_ENDIAN_BIG_BYTE
-    std::cout << "Endianness   : Big Endian\n";
-#else
-    std::cout << "Endianness   : Unknown\n";
-#endif
-
-    std::cout << "Pointer Size : " << sizeof(void*) << " bytes\n";
-
-    std::cout << "Boost Version: " << BOOST_LIB_VERSION << '\n';
-
-    std::cout << "=======================================\n";
-    std::cout << "Hello, World!\n";
+    std::cout << "\n预期输出： 1 2 3 * + 4 -\n";
 
     return 0;
 }
-
