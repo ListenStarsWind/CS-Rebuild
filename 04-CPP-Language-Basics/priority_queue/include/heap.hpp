@@ -87,78 +87,126 @@ class priority_queue {
         }
     }
 
+    void build_heap() {
+        const size_type count = _con.size();
+        for (size_type child = 1; child < count; ++child) {
+            adjust_up(child);
+        }
+    }
+
+    void adjust_down(size_type parent) {
+        const auto left_child_of = [count = _con.size()](size_type index) {
+            return left_child_index(index, count);
+        };
+
+        const auto right_child_of = [count = _con.size()](size_type index) {
+            return right_child_index(index, count);
+        };
+
+        const auto comes_before = [this](size_type a, size_type b) {
+            return _cmp(_con[a], _con[b]);
+        };
+
+        const auto swap_nodes = [this](size_type a, size_type b) {
+            std::iter_swap(_con.begin() + a, _con.begin() + b);
+        };
+
+        while (auto left = left_child_of(parent)) {
+            size_type child = *left;
+            if (auto right = right_child_of(parent); right && comes_before(child, *right)) {
+                child = *right;
+            }
+
+            if (!comes_before(parent, child)) {
+                break;
+            }
+
+            swap_nodes(parent, child);
+            parent = child;
+        }
+    }
+
    public:
-    // TODD: 尚不能认为 ctnr 本身是满足堆序的, 所以该接口现在不能使用
     template <class Predicate>
         requires std::constructible_from<compare_storage_type, Predicate&&>
     explicit priority_queue(Predicate&& cmp, const container_type& ctnr)
-        : _cmp(std::forward<Predicate>(cmp)), _con(ctnr) {
-        throw std::logic_error("TODD");
+        : _con(ctnr), _cmp(std::forward<Predicate>(cmp)) {
+        build_heap();
     }
 
     template <class Predicate = compare_type>
         requires std::constructible_from<compare_storage_type, Predicate&&>
     priority_queue(Predicate&& cmp = compare_type{}, container_type&& con = container_type{})
-        : _cmp(std::forward<Predicate>(cmp)), _con(std::move(con)) {}
+        : _con(std::move(con)), _cmp(std::forward<Predicate>(cmp)) {
+        build_heap();
+    }
 
     template <class Alloc>
         requires std::uses_allocator_v<container_type, Alloc>
-    explicit priority_queue(const Alloc& alloc) : _cmp(compare_type{}), _con(alloc) {}
+    explicit priority_queue(const Alloc& alloc) : _con(alloc), _cmp(compare_type{}) {}
 
     template <class Predicate, class Alloc>
         requires std::constructible_from<compare_storage_type, Predicate&&> &&
                      std::uses_allocator_v<container_type, Alloc>
     priority_queue(Predicate&& cmp, const Alloc& alloc)
-        : _cmp(std::forward<Predicate>(cmp)), _con(alloc) {}
+        : _con(alloc), _cmp(std::forward<Predicate>(cmp)) {}
 
-    // TODD: 尚不能认为 ctnr 本身是满足堆序的, 所以该接口现在不能使用
     template <class Predicate, class Alloc>
         requires std::constructible_from<compare_storage_type, Predicate&&> &&
                      std::uses_allocator_v<container_type, Alloc>
     priority_queue(Predicate&& cmp, const container_type& ctnr, const Alloc& alloc)
-        : _cmp(std::forward<Predicate>(cmp)), _con(ctnr, alloc) {
-        throw std::logic_error("TODD");
+        : _con(ctnr, alloc), _cmp(std::forward<Predicate>(cmp)) {
+        build_heap();
     }
 
-    // TODD: 尚不能认为 ctnr 本身是满足堆序的, 所以该接口现在不能使用
     template <class Predicate, class Alloc>
         requires std::constructible_from<compare_storage_type, Predicate&&> &&
                      std::uses_allocator_v<container_type, Alloc>
     priority_queue(Predicate&& cmp, container_type&& ctnr, const Alloc& alloc)
-        : _cmp(std::forward<Predicate>(cmp)), _con(std::move(ctnr), alloc) {
-        throw std::logic_error("TODD");
+        : _con(std::move(ctnr), alloc), _cmp(std::forward<Predicate>(cmp)) {
+        build_heap();
     }
 
     template <class Alloc>
         requires std::uses_allocator_v<container_type, Alloc>
-    priority_queue(const self_type& x, const Alloc& alloc) : _cmp(x._cmp), _con(x._con, alloc) {}
+    priority_queue(const self_type& x, const Alloc& alloc) : _con(x._con, alloc), _cmp(x._cmp) {}
 
+    // 迭代器区间自引用 ctnr 是未定义行为
     template <class Alloc>
         requires std::uses_allocator_v<container_type, Alloc>
     priority_queue(self_type&& x, const Alloc& alloc)
-        : _cmp(std::move(x._cmp)), _con(std::move(x._con), alloc) {}
+        : _con(std::move(x._con), alloc), _cmp(std::move(x._cmp)) {}
 
-    // TODD: 等待后续区间插入完善
     template <std::input_iterator InputIterator, class Predicate>
         requires std::sentinel_for<InputIterator, InputIterator> &&
                      std::is_constructible_v<value_type, std::iter_reference_t<InputIterator>> &&
                      std::constructible_from<compare_storage_type, Predicate&&>
     priority_queue(InputIterator first, InputIterator last, Predicate&& cmp,
                    container_type&& ctnr = container_type{})
-        : _cmp(std::forward<Predicate>(cmp)), _con(std::move(ctnr)) {
-        throw std::logic_error("TODD");
+        : _con(std::move(ctnr)), _cmp(std::forward<Predicate>(cmp)) {
+        while (first != last) {
+            _con.emplace_back(*first);
+            ++first;
+        }
+        build_heap();
     }
 
     size_type size() const {
         return _con.size();
     }
 
+    bool empty() const {
+        return size() == 0;
+    }
+
     template <class... Args>
     void emplace(Args&&... args) {
-        auto oldSize = size();
-        ensure_capacity(oldSize + 1);
-        _con.emplace_back(std::forward<Args>(args)...);
-        adjust_up(oldSize);
+        const size_type old_size = size();
+        value_type pending(std::forward<Args>(args)...);
+
+        ensure_capacity(old_size + 1);
+        _con.emplace_back(std::move(pending));
+        adjust_up(old_size);
     }
 
     void push(const_reference val) {
@@ -169,9 +217,22 @@ class priority_queue {
         emplace(std::move(val));
     }
 
+    void pop() {
+        if (_con.size() > 1) {
+            std::iter_swap(_con.begin(), _con.rbegin());
+        }
+
+        _con.pop_back();
+        adjust_down(0);
+    }
+
+    const_reference top() const {
+        return _con.front();
+    }
+
    private:
-    compare_storage_type _cmp;
     container_type _con;
+    compare_storage_type _cmp;
 };
 
 }  // namespace wind
