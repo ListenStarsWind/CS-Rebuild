@@ -233,11 +233,11 @@ endif()
 # 4. C 语言标准
 # ==============================================================================
 #
-# .c 使用 C17；.cpp / .cc / .cxx 使用 C++17。
+# .c 使用 C23；.cpp / .cc / .cxx 使用 C++20。
 #
 # REQUIRED=ON：
 #
-#     如果编译器无法满足 C17，则直接配置失败。
+#     如果编译器无法满足 C23，则直接配置失败。
 #
 # EXTENSIONS=OFF：
 #
@@ -245,18 +245,18 @@ endif()
 #
 #     即使用：
 #
-#         -std=c17
+#         -std=c23
 #
 #     而不是：
 #
-#         -std=gnu17
+#         -std=gnu23
 #
 # ==============================================================================
 
 
 set(
     CMAKE_C_STANDARD
-    17
+    23
 )
 
 
@@ -272,7 +272,7 @@ set(
 )
 
 # C++ 是本阶段的主语言，C++ 标准与 C 标准分别显式设置。
-set(CMAKE_CXX_STANDARD 17 CACHE STRING "C++ 语言标准")
+set(CMAKE_CXX_STANDARD 20 CACHE STRING "C++ 语言标准")
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
