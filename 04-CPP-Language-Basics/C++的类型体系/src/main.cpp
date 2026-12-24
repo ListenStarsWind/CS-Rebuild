@@ -1,26 +1,27 @@
-#include <type_traits>
+using Array = int[5];
 
-struct Point {
-    int x;
-};
+[[clang::noinline]]
+int range_sum(const Array& arr) {
+    int sum = 0;
+    for (int e : arr) {
+        sum += e;
+    }
+    return sum;
+}
+
+[[clang::noinline]]
+int pointer_sum(const Array& arr) {
+    int sum = 0;
+    for (const int* p = arr; p != arr + 5; ++p) {
+        sum += *p;
+    }
+    return sum;
+}
 
 int main() {
-    int value = 42;
-    double number = 3.14;
-    int& ref = value;
-    int&& rref = 7;
-    int* ptr = &value;
-    int array[3] = {1, 2, 3};
-    Point point{10};
-
-    static_assert(std::is_same_v<decltype(value), int>);
-    static_assert(std::is_same_v<decltype(number), double>);
-    static_assert(std::is_same_v<decltype(ref), int&>);
-    static_assert(std::is_same_v<decltype(rref), int&&>);
-    static_assert(std::is_same_v<decltype(ptr), int*>);
-    static_assert(std::is_same_v<decltype(array), int[3]>);
-    static_assert(std::is_same_v<decltype(point), Point>);
-    static_assert(std::is_same_v<decltype(point.x), int>);
-
+    Array m = {1, 3, 5, 7, 9};
+    Array n = {2, 4, 6, 8, 10};
+    volatile auto x = range_sum(m);
+    volatile auto y = pointer_sum(n);
     return 0;
 }

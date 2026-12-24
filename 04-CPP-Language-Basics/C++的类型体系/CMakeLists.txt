@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.22)
 
 
 # ==============================================================================
-# C++ 语言复习工程（兼容 C17 / C++17 混合编译）
+# C++ 语言复习工程（默认 C17 / C++20 混合编译）
 # ==============================================================================
 #
 # 推荐结构：
@@ -57,6 +57,12 @@ cmake_minimum_required(VERSION 3.22)
 #
 #   ./build/main-debug
 #   ./build/main-debug-sanitize
+#   ./build/main-opt
+#
+# 单独构建优化实验版（-O2 -g）并使用 LLDB：
+#
+#   cmake --build build --target main_opt
+#   lldb ./build/main-opt
 #
 # 以 LLDB 研究运行库、栈帧和退出流程时，使用不带 Sanitizer 的版本：
 #
@@ -93,7 +99,7 @@ cmake_minimum_required(VERSION 3.22)
 #
 #   cmake -S . -B build -DENABLE_SANITIZERS=OFF
 #
-# 恢复双版本和测试目标的 Sanitizer：
+# 恢复额外的 Sanitizer 主程序及测试目标的 Sanitizer：
 #
 #   cmake -S . -B build -DENABLE_SANITIZERS=ON
 #
@@ -344,7 +350,7 @@ endif()
 # ------------------------------------------------------------------------------
 #
 # 为 clangd 等工具生成真实编译命令数据库。
-# 双版本编译相同的源文件，但只导出普通主程序的编译条目，
+# 多个主程序目标编译相同的源文件，但只导出普通主程序的编译条目，
 # 避免 clangd 对同一源文件遇到两套可选命令。
 # 测试目标的编译命令仍然可以正常导出。
 #
@@ -590,7 +596,7 @@ endif()
 # -fno-omit-frame-pointer：保留普通 Debug 的帧指针，
 # 方便 LLDB 追踪栈帧；Sanitizer 目标也会单独配置该选项。
 #
-# 调试参数只应用于 Debug。
+# 普通目标只在 Debug 下添加调试参数。优化实验目标使用独立的 -O2 -g。
 #
 # 如果以后显式切换为 Release，
 # 不会被这里的 -O0 强行覆盖。
@@ -604,7 +610,12 @@ set(
     -Wall
     -Wextra
     -Wpedantic
+)
 
+set(PROJECT_OPT_OPTIONS -O2 -g)
+
+set(
+    PROJECT_DEBUG_OPTIONS
     "$<$<CONFIG:Debug>:-g3>"
     "$<$<CONFIG:Debug>:-O0>"
     "$<$<CONFIG:Debug>:-fno-omit-frame-pointer>"
@@ -741,7 +752,7 @@ endif()
 # 13. 配置 C/C++ 目标
 # ==============================================================================
 #
-# configure_c_target(<target> [SANITIZED | NO_SANITIZERS])
+# configure_c_target(<target> [SANITIZED | NO_SANITIZERS] [OPTIMIZED])
 #
 # 默认行为：遵循 ENABLE_SANITIZERS，保持既有 tests/CMakeLists.txt
 # 中 configure_c_target(test_name) 的使用方式不变。
@@ -758,7 +769,7 @@ function(configure_c_target target_name)
 
     cmake_parse_arguments(
         CT
-        "SANITIZED;NO_SANITIZERS"
+        "SANITIZED;NO_SANITIZERS;OPTIMIZED"
         ""
         ""
         ${ARGN}
@@ -792,6 +803,12 @@ function(configure_c_target target_name)
         PRIVATE
         ${PROJECT_COMPILE_OPTIONS}
     )
+
+    if(CT_OPTIMIZED)
+        target_compile_options(${target_name} PRIVATE ${PROJECT_OPT_OPTIONS})
+    else()
+        target_compile_options(${target_name} PRIVATE ${PROJECT_DEBUG_OPTIONS})
+    endif()
 
     # Clang 编译 C++ 源文件时使用 libc++，C 源文件不受影响。
     # 对可执行目标的链接设置同步使用 libc++，避免编译/链接标准库不同。
@@ -835,7 +852,7 @@ endfunction()
 # 14. 创建 C/C++ 可执行目标
 # ==============================================================================
 #
-# add_c_executable(<target> [SANITIZED | NO_SANITIZERS])
+# add_c_executable(<target> [SANITIZED | NO_SANITIZERS] [OPTIMIZED])
 #
 # 自动包含 src/ 下全部 C/C++ 源文件、include/ 下全部头文件。
 # 所有可执行目标复用同一套编译标准、警告和项目依赖。
@@ -860,7 +877,8 @@ endfunction()
 # 15. 创建主程序目标
 # ==============================================================================
 #
-# CMake 逻辑目标始终是 main（普通版）和 main_sanitize（检测版）。
+# main_opt 为独立优化实验目标，固定输出 main-opt。
+# main（普通版）和 main_sanitize（可选检测版）使用配置相关的名称。
 # 输出文件名则跟随实际构建类型：
 #
 #   Debug           -> main-debug / main-debug-sanitize
@@ -874,6 +892,7 @@ endfunction()
 # ==============================================================================
 
 
+set(PROJECT_OPT_OUTPUT_NAME "main-opt")
 set(PROJECT_MAIN_OUTPUT_NAME "main-$<LOWER_CASE:$<CONFIG>>")
 set(PROJECT_SANITIZE_OUTPUT_NAME "main-$<LOWER_CASE:$<CONFIG>>-sanitize")
 
@@ -896,6 +915,16 @@ set_target_properties(
     OUTPUT_NAME "${PROJECT_MAIN_OUTPUT_NAME}"
 )
 
+
+# 保留优化与调试信息，避免为同一源文件重复导出编译数据库条目。
+add_c_executable(main_opt NO_SANITIZERS OPTIMIZED)
+
+set_target_properties(
+    main_opt
+    PROPERTIES
+    OUTPUT_NAME "${PROJECT_OPT_OUTPUT_NAME}"
+    EXPORT_COMPILE_COMMANDS OFF
+)
 
 if(ENABLE_SANITIZERS)
 
@@ -937,7 +966,7 @@ endif()
 #
 # 测试目标默认遵循 ENABLE_SANITIZERS：ON 时启用 ASan/UBSan。
 # tests/CMakeLists.txt 可以继续使用已有的 configure_c_target(test_name)，
-# 不必随着双版本主程序的引入而修改。
+# 不必随着主程序目标的增加而修改。
 #
 # ==============================================================================
 
@@ -1031,6 +1060,11 @@ message(STATUS " CMake 主程序目标    : main")
 message(STATUS " 主程序输出          : ${PROJECT_MAIN_DISPLAY_NAME}")
 message(STATUS " 主程序 Sanitizer    : OFF")
 message(STATUS "")
+message(STATUS " 优化程序 CMake 目标 : main_opt")
+message(STATUS " 优化程序输出        : ${PROJECT_OPT_OUTPUT_NAME}")
+message(STATUS " 优化程序编译参数    : ${PROJECT_OPT_OPTIONS}")
+message(STATUS " 优化程序 Sanitizer  : OFF")
+message(STATUS "")
 message(STATUS " 额外检测目标        : ${ENABLE_SANITIZERS}")
 
 if(ENABLE_SANITIZERS)
@@ -1120,3 +1154,4 @@ else()
     message(STATUS " Boost.Test         : OFF")
 
 endif()
+
