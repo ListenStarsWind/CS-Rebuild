@@ -1,27 +1,53 @@
-using Array = int[5];
+#include <algorithm>
+#include <cstddef>
+#include <iostream>
 
-[[clang::noinline]]
-int range_sum(const Array& arr) {
-    int sum = 0;
-    for (int e : arr) {
-        sum += e;
-    }
-    return sum;
-}
+class Buffer {
+   private:
+    static constexpr std::size_t N = 1024;
+    int* _data;
 
-[[clang::noinline]]
-int pointer_sum(const Array& arr) {
-    int sum = 0;
-    for (const int* p = arr; p != arr + 5; ++p) {
-        sum += *p;
+   public:
+    explicit Buffer(int value) : _data(new int[N]) {
+        std::fill_n(_data, N, value);
+
+        std::cout << "Construct: " << this << "  data: " << _data << '\n';
     }
-    return sum;
+
+    Buffer(const Buffer& other) : _data(new int[N]) {
+        std::copy_n(other._data, N, _data);
+
+        std::cout << "Copy construct: " << this << "  data: " << _data << "  from: " << &other
+                  << '\n';
+    }
+
+    Buffer& operator=(const Buffer& other) {
+        if (this != &other) {
+            std::copy_n(other._data, N, _data);
+        }
+
+        std::cout << "Copy assign: " << this << "  data: " << _data << "  from: " << &other << '\n';
+
+        return *this;
+    }
+
+    ~Buffer() {
+        std::cout << "Destruct: " << this << "  data: " << _data << '\n';
+
+        delete[] _data;
+    }
+};
+
+Buffer makeBuffer() {
+    Buffer temp(20);
+
+    return temp;
 }
 
 int main() {
-    Array m = {1, 3, 5, 7, 9};
-    Array n = {2, 4, 6, 8, 10};
-    volatile auto x = range_sum(m);
-    volatile auto y = pointer_sum(n);
+    Buffer target(10);
+
+    target = makeBuffer();
+
     return 0;
 }
