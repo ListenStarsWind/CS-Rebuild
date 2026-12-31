@@ -1,12 +1,21 @@
-#include <array>
-#include <cstddef>
 #include <iostream>
 
+template<class... Args>
+void func(Args... args) {
+    std::cout << sizeof...(args) << '\n';
+}
+
+void f(int a){
+    std::cout<<a<<" ";
+}
+
 int main() {
-    std::array<int, 5> a{1, 2, 3, 4, 5};
-    for (size_t i = 0; i < 5; ++i) {
-        std::cout << a[i] << " ";
-    }
-    std::cout << std::endl;
+    func();
+    func(10);
+    func(10, 3.14);
+    func(10, 3.14, 'a');
+
+    f(1), f(2);
+
     return 0;
 }
